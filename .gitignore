@@ -1,0 +1,6 @@
+__pycache__/
+phonon_out/
+drama3_out/
+speech.cpp-lowmem/
+*.gguf
+speech.cpp/

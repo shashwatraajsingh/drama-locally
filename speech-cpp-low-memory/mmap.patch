@@ -1,0 +1,86 @@
+diff --git a/src/common/model-file.cpp b/src/common/model-file.cpp
+index 39d5834..ca28706 100644
+--- a/src/common/model-file.cpp
++++ b/src/common/model-file.cpp
+@@ -4,12 +4,20 @@
+ #include <cctype>
+ #include <climits>
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <filesystem>
+ #include <functional>
+ #include <set>
+ #include <stdexcept>
+ 
++#ifndef _WIN32
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
+ #include "error.h"
+ #include "json.h"
+ #include "log.h"
+@@ -256,6 +264,30 @@ void ModelFile::allocate(const std::function<ggml_backend_t(const std::string &
+         by_name_.emplace(name, t);
+     }
+     for (size_t i = 0; i < backends.size(); i++) {
++#ifndef _WIN32
++        // Local change: with SPEECH_MMAP set, CPU weights are mapped from the file, so a file larger than RAM can be used.
++        ggml_backend_dev_t dev = ggml_backend_get_device(backends[i]);
++        if (std::getenv("SPEECH_MMAP") && dev && ggml_backend_dev_type(dev) == GGML_BACKEND_DEVICE_TYPE_CPU) {
++            const int fd = ::open(path_.c_str(), O_RDONLY);
++            struct stat st;
++            if (fd < 0 || fstat(fd, &st) != 0) throw Error(Fault::Io, "cannot open " + path_);
++            void * base = mmap(nullptr, (size_t) st.st_size, PROT_READ, MAP_SHARED, fd, 0);
++            ::close(fd);
++            if (base == MAP_FAILED) throw Error(Fault::OutOfMemory, "cannot map " + path_);
++            buffers_.emplace_back(ggml_backend_cpu_buffer_from_ptr(base, (size_t) st.st_size), ggml_backend_buffer_free);
++            ggml_backend_buffer_set_usage(buffers_.back().get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++            const size_t data = gguf_get_data_offset(gguf_.get());
++            for (ggml_tensor * t = ggml_get_first_tensor(kept_[i].get()); t; t = ggml_get_next_tensor(kept_[i].get(), t)) {
++                const size_t at = data + gguf_get_tensor_offset(gguf_.get(), gguf_find_tensor(gguf_.get(), t->name));
++                if (at + ggml_nbytes(t) > (size_t) st.st_size) throw file_error(path_ + " is shorter than its header says");
++                if (ggml_backend_tensor_alloc(buffers_.back().get(), t, (char *) base + at) != GGML_STATUS_SUCCESS) {
++                    throw Error(Fault::OutOfMemory, "cannot place the tensors of " + path_);
++                }
++                mapped_.insert(t->name);
++            }
++            continue;
++        }
++#endif
+         buffers_.emplace_back(ggml_backend_alloc_ctx_tensors(kept_[i].get(), backends[i]), ggml_backend_buffer_free);
+         if (!buffers_.back()) throw Error(Fault::OutOfMemory, "cannot allocate the weights of " + path_ + " on " + ggml_backend_name(backends[i]));
+         ggml_backend_buffer_set_usage(buffers_.back().get(), GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
+@@ -270,7 +302,7 @@ void ModelFile::load() {
+     for (int64_t i = 0; i < gguf_get_n_tensors(gguf_.get()); i++) {
+         const char * name = gguf_get_tensor_name(gguf_.get(), i);
+         const auto it = by_name_.find(name);
+-        if (it == by_name_.end()) continue;
++        if (it == by_name_.end() || mapped_.count(name)) continue;
+         ggml_tensor * t = it->second;
+         const size_t size = ggml_nbytes(t);
+         bool read = seek_file(f.get(), data_offset + gguf_get_tensor_offset(gguf_.get(), i));
+diff --git a/src/common/model-file.h b/src/common/model-file.h
+index 66edcde..524553f 100644
+--- a/src/common/model-file.h
++++ b/src/common/model-file.h
+@@ -7,6 +7,7 @@
+ #include <map>
+ #include <memory>
+ #include <optional>
++#include <set>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+@@ -189,6 +190,8 @@ private:
+     std::unordered_map<std::string, ggml_tensor *> by_name_;
+     /** The buffers of the loaded tensors, one for each context of kept_. */
+     std::vector<std::unique_ptr<ggml_backend_buffer, decltype(&ggml_backend_buffer_free)>> buffers_;
++    /** Local change: the tensors mapped from the file, which load() leaves alone. */
++    std::set<std::string> mapped_;
+ };
+ 
+ /**
