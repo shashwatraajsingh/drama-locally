@@ -33,7 +33,8 @@ uv run drama3_local.py --low-memory
 This builds a [patched speech.cpp](../speech-cpp-low-memory/) that reads the model from disk as needed. It needs git,
 CMake 3.20+ and a C++17 compiler, and a fast SSD makes a large difference.
 
-The takes go to `drama3_out/`. Open `drama3_out/index.html` to listen.
+The takes go to `drama3_out/`. Open `drama3_out/index.html` to listen. The script prints the time each take needed for
+one second of audio. With `--low-memory`, reading the model ahead at the start is not part of that time.
 
 ## Options
 
@@ -64,8 +65,9 @@ Both takes in [`audio/`](audio/) use seed 42 and are levelled to about the same 
 
 ## What has been tested
 
-`--low-memory` was tested on Linux x86-64, including the build. macOS, Windows, GPUs, the speech.cpp installer and the
-script's automatic model download have not been tested.
+The first version of `--low-memory` was tested on Linux x86-64, including the build. The patch has changed since, and
+[its check](../speech-cpp-low-memory/#check) passes, but it has not been run with Drama 3 again. macOS, Windows, GPUs,
+the speech.cpp installer and the script's automatic model download have not been tested.
 
 ## Licence
 
