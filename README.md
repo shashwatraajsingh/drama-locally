@@ -1,27 +1,39 @@
 # drama-locally
 
-Text-to-speech on your own machine, with two models reading the same passage so you can compare them.
+A 20.8 GB speech model running on a 16 GB machine with no GPU.
+
+[speech.cpp](https://github.com/nyosegawa/speech.cpp) copies a whole model into memory before it speaks, so
+[Fish Audio Drama 3](https://huggingface.co/fishaudio/drama-3) does not fit in 16 GB. But Drama 3 uses only about 3B of
+its 35B parameters at each step. [A small patch](speech-cpp-low-memory/) maps the weights from the file instead,
+and the system reads in the parts that are needed.
+
+```sh
+cd drama3
+uv run drama3_local.py --low-memory
+```
+
+This needs [uv](https://docs.astral.sh/uv/), git, CMake 3.20+, a C++17 compiler, and Linux, macOS or WSL. The first run
+builds the patched speech.cpp and downloads the model.
 
 | Folder | What it is |
 |---|---|
-| [`phonon/`](phonon/) | Script and 42 voice samples for Phonon 31M, a very small and fast English model |
-| [`drama3/`](drama3/) | Script and 2 samples for Fish Audio Drama 3, a large model you can direct with cues such as `[laughs]` |
-| [`speech-cpp-low-memory/`](speech-cpp-low-memory/) | The patch that lets Drama 3 run with less memory than its 20.8 GB file |
+| [`speech-cpp-low-memory/`](speech-cpp-low-memory/) | The patch, how it works, and a check that needs no model |
+| [`drama3/`](drama3/) | Script and 2 samples for Drama 3, which you can direct with cues such as `[laughs]` |
+| [`phonon/`](phonon/) | Script and 42 voice samples for Phonon 31M, a very small and fast English model, for comparison |
 
-Both scripts run with [uv](https://docs.astral.sh/uv/), which installs what they need.
+## How the two models compare
 
-## How they compared
+Both read the same passage on 4 cores of a 2.1 GHz Intel Xeon with 16 GB of memory and no GPU.
 
-Measured on 4 cores of a 2.1 GHz Intel Xeon with 16 GB of memory and no GPU.
-
-| | Phonon 31M | Drama 3 (Q4_K) |
+| | Drama 3 (Q4_K) | Phonon 31M |
 |---|---|---|
-| Download | about 110 MB | 20.8 GB |
-| Speed | 7 to 8 times faster than real time | about 7 seconds per second of audio |
-| Output | 24 kHz | 44.1 kHz |
-| Voices | 42 English catalog voices | described in words, or cloned from a recording |
+| Download | 20.8 GB | about 110 MB |
+| Time for one second of audio | about 7 seconds | about 0.13 seconds (7 to 8 times faster than real time) |
+| Output | 44.1 kHz | 24 kHz |
+| Voices | described in words, or cloned from a recording | 42 English catalog voices |
 
-Drama 3 was reading part of its model from disk in that test, so it should be faster with more memory or a GPU.
+Drama 3 was reading part of its model from disk in that test, so it should be faster with more memory or a GPU. It was
+measured with the first version of the patch. Both scripts print their speed, so you can measure your own machine.
 
 ## Model licences
 
