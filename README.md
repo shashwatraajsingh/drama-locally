@@ -21,6 +21,14 @@ builds the patched speech.cpp and downloads the model.
 | [`drama3/`](drama3/) | Script and 2 samples for Drama 3, which you can direct with cues such as `[laughs]` |
 | [`phonon/`](phonon/) | Script and 42 voice samples for Phonon 31M, a very small and fast English model, for comparison |
 
+## Low-level design
+
+![Low-level design in four parts: the steps of drama3_local.py, how the patched ModelFile maps or copies weights, how pages move between disk and memory while the model speaks, and which member owns the mapped file](docs/low-level-design.png)
+
+To edit it, open [`docs/low-level-design.excalidraw`](docs/low-level-design.excalidraw) in
+[Excalidraw](https://excalidraw.com). The [patch's page](speech-cpp-low-memory/#how-it-works) explains the same design in
+words.
+
 ## How the two models compare
 
 Both read the same passage on 4 cores of a 2.1 GHz Intel Xeon with 16 GB of memory and no GPU.
